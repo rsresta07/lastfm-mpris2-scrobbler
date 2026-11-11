@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lastfm-mpris2-scrobbler"
+version = "1.0.0"
+description = "Lightweight MPRIS2 Last.fm Scrobbler daemon with systemd integration"
+authors = [{ name = "Antigravity Team" }]
+readme = "README.md"
+requires-python = ">=3.8"
+dependencies = [
+    "pylast>=7.0.0",
+    "mpris2>=1.0.2",
+]
+
+[project.scripts]
+lastfm-scrobbler = "lastfm_scrobbler.cli:main"
+lastfm-mpris2-scrobbler = "lastfm_scrobbler.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["lastfm_scrobbler*"]
