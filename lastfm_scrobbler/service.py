@@ -38,8 +38,8 @@ def generate_service_content(exec_cmd: Optional[str] = None) -> str:
     cmd = exec_cmd or get_exec_command()
     return f"""[Unit]
 Description=Last.fm MPRIS2 Scrobbler Daemon
-After=graphical-session.target sound.target
-PartOf=graphical-session.target
+Documentation=https://github.com/chaaku/lastfm-mpris2-scrobbler
+After=default.target sound.target
 
 [Service]
 Type=simple
