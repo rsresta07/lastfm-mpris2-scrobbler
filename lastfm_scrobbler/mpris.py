@@ -1,15 +1,55 @@
 import logging
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional
+from urllib.parse import urlparse
 
 import dbus
 from dbus.mainloop.glib import DBusGMainLoop
-import mpris2
 
 from .cleaner import parse_and_clean_metadata
 from .config import Config
 
 logger = logging.getLogger(__name__)
+
+MPRIS_PREFIX = "org.mpris.MediaPlayer2."
+MPRIS_PATH = "/org/mpris/MediaPlayer2"
+ROOT_IFACE = "org.mpris.MediaPlayer2"
+PLAYER_IFACE = "org.mpris.MediaPlayer2.Player"
+PROPS_IFACE = "org.freedesktop.DBus.Properties"
+DBUS_TIMEOUT_SECONDS = 2.0  # A hung player must not stall the daemon
+
+BROWSERS = {
+    "brave", "chrome", "chromium", "edge", "epiphany", "firefox", "google-chrome",
+    "librewolf", "microsoft-edge", "opera", "plasma-browser-integration", "vivaldi", "zen",
+}
+MUSIC_SITES = (
+    "music.youtube.com", "open.spotify.com", "soundcloud.com", "bandcamp.com",
+    "music.apple.com", "tidal.com", "deezer.com", "music.amazon.com",
+)
+VIDEO_EXTENSIONS = (
+    ".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v", ".wmv", ".flv", ".mpg", ".mpeg", ".ogv",
+)
+
+
+def is_music(bus_name: str, metadata: Dict[str, Any]) -> bool:
+    """Tell music from videos and podcasts, using what MPRIS exposes.
+
+    MPRIS has no media type. In browsers, music services set an album while
+    ordinary videos do not, so an album or a known music site is required there.
+    """
+    url = urlparse(str(metadata.get("xesam:url", "")))
+    track_id = str(metadata.get("mpris:trackid", ""))
+    if "/episode/" in track_id or "spotify:episode:" in track_id or "/episode/" in url.path:
+        return False
+    if url.path.lower().endswith(VIDEO_EXTENSIONS):
+        return False
+
+    app = bus_name[len(MPRIS_PREFIX):].split(".")[0].lower()
+    if app in BROWSERS:
+        host = (url.hostname or "").lower()
+        on_music_site = any(host == site or host.endswith("." + site) for site in MUSIC_SITES)
+        return on_music_site or bool(str(metadata.get("xesam:album", "")).strip())
+    return True
 
 
 @dataclass
@@ -24,6 +64,7 @@ class TrackInfo:
     position: int  # in seconds
     playback_status: str  # "Playing", "Paused", "Stopped"
     track_id: str
+    is_music: bool = True
 
     def is_valid(self, min_duration: int = 30) -> bool:
         if not self.artist or not self.title:
@@ -50,16 +91,17 @@ class MPRISMonitor:
         DBusGMainLoop(set_as_default=True)
         self.bus = dbus.SessionBus()
         self.on_change_callbacks: List[Callable[[], None]] = []
+        self._identities: Dict[str, str] = {}
         self._setup_signals()
 
     def _setup_signals(self) -> None:
         try:
             self.bus.add_signal_receiver(
                 self._handle_properties_changed,
-                dbus_interface="org.freedesktop.DBus.Properties",
+                dbus_interface=PROPS_IFACE,
                 signal_name="PropertiesChanged",
-                path="/org/mpris/MediaPlayer2",
-                sender_keyword="sender",
+                path=MPRIS_PATH,
+                arg0=PLAYER_IFACE,
             )
             self.bus.add_signal_receiver(
                 self._handle_name_owner_changed,
@@ -73,7 +115,8 @@ class MPRISMonitor:
         self._notify_callbacks()
 
     def _handle_name_owner_changed(self, name, old_owner, new_owner) -> None:
-        if "org.mpris.MediaPlayer2" in name:
+        if name.startswith(MPRIS_PREFIX):
+            self._identities.pop(name, None)
             self._notify_callbacks()
 
     def add_change_callback(self, cb: Callable[[], None]) -> None:
@@ -91,7 +134,7 @@ class MPRISMonitor:
             names = [
                 name
                 for name in self.bus.list_names()
-                if name.startswith("org.mpris.MediaPlayer2.")
+                if name.startswith(MPRIS_PREFIX)
             ]
             return names
         except Exception as e:
@@ -99,7 +142,7 @@ class MPRISMonitor:
             return []
 
     def is_player_allowed(self, bus_name: str, identity: str = "") -> bool:
-        short_name = bus_name.replace("org.mpris.MediaPlayer2.", "").lower()
+        short_name = bus_name.replace(MPRIS_PREFIX, "").lower()
         ident_lower = identity.lower() if identity else ""
 
         # Check blacklist
@@ -118,22 +161,29 @@ class MPRISMonitor:
 
         return True
 
+    def _get_identity(self, bus_name: str, props: dbus.Interface) -> str:
+        """Return the player's display name, asking it only once while it is running."""
+        if bus_name not in self._identities:
+            try:
+                self._identities[bus_name] = str(
+                    props.Get(ROOT_IFACE, "Identity", timeout=DBUS_TIMEOUT_SECONDS)
+                )
+            except dbus.DBusException:
+                return bus_name.split(".")[-1]
+        return self._identities[bus_name]
+
     def get_track_info_for_player(self, bus_name: str) -> Optional[TrackInfo]:
         try:
-            player = mpris2.Player(dbus_interface_info={"dbus_uri": bus_name})
-            status = str(player.PlaybackStatus)
-
-            identity = ""
-            try:
-                mp2 = mpris2.MediaPlayer2(dbus_interface_info={"dbus_uri": bus_name})
-                identity = str(mp2.Identity)
-            except Exception:
-                identity = bus_name.split(".")[-1]
-
+            obj = self.bus.get_object(bus_name, MPRIS_PATH, introspect=False)
+            props = dbus.Interface(obj, PROPS_IFACE)
+            identity = self._get_identity(bus_name, props)
             if not self.is_player_allowed(bus_name, identity):
                 return None
 
-            metadata = player.Metadata or {}
+            # One call for everything instead of one per property
+            player = props.GetAll(PLAYER_IFACE, timeout=DBUS_TIMEOUT_SECONDS)
+            status = str(player.get("PlaybackStatus", "Stopped"))
+            metadata = player.get("Metadata") or {}
             raw_title = metadata.get("xesam:title", "")
             raw_artist = metadata.get("xesam:artist", "")
             raw_album = metadata.get("xesam:album", "")
@@ -144,11 +194,7 @@ class MPRISMonitor:
             duration = int(length_us / 1_000_000) if length_us else 0
 
             # Current position
-            pos_us = 0
-            try:
-                pos_us = player.Position
-            except Exception:
-                pass
+            pos_us = player.get("Position", 0)
             position = int(pos_us / 1_000_000) if pos_us else 0
 
             # Clean and parse metadata
@@ -173,6 +219,7 @@ class MPRISMonitor:
                 position=position,
                 playback_status=status,
                 track_id=track_id,
+                is_music=is_music(bus_name, metadata),
             )
         except Exception as e:
             # Player might have closed or not fully initialized
@@ -189,7 +236,7 @@ class MPRISMonitor:
 
         for name in bus_names:
             info = self.get_track_info_for_player(name)
-            if info:
+            if info and (info.is_music or not self.config.music_only):
                 tracks.append(info)
 
         # Prioritize "Playing" status

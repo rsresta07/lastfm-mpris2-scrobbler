@@ -24,16 +24,13 @@ class ScrobbleRecord:
 class OfflineQueue:
     def __init__(self, db_path: Optional[Path] = None):
         self.db_path = db_path or (get_data_dir() / "offline_queue.db")
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._conn = sqlite3.connect(self.db_path)
+        self._conn.row_factory = sqlite3.Row
         self._init_db()
 
-    def _get_connection(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path)
-        conn.row_factory = sqlite3.Row
-        return conn
-
     def _init_db(self) -> None:
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        with self._get_connection() as conn:
+        with self._conn as conn:
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS queue (
@@ -53,7 +50,6 @@ class OfflineQueue:
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_queue_timestamp ON queue(timestamp);"
             )
-            conn.commit()
 
     def enqueue(
         self,
@@ -64,7 +60,7 @@ class OfflineQueue:
         album_artist: str = "",
         duration: int = 0,
     ) -> int:
-        with self._get_connection() as conn:
+        with self._conn as conn:
             cur = conn.execute(
                 """
                 INSERT INTO queue (artist, title, timestamp, album, album_artist, duration, created_at, attempts)
@@ -80,11 +76,10 @@ class OfflineQueue:
                     time.time(),
                 ),
             )
-            conn.commit()
             return cur.lastrowid
 
     def peek(self, limit: int = 50) -> List[ScrobbleRecord]:
-        with self._get_connection() as conn:
+        with self._conn as conn:
             cur = conn.execute(
                 """
                 SELECT id, artist, title, timestamp, album, album_artist, duration, created_at, attempts, last_error
@@ -114,14 +109,13 @@ class OfflineQueue:
     def remove(self, ids: List[int]) -> int:
         if not ids:
             return 0
-        with self._get_connection() as conn:
+        with self._conn as conn:
             placeholders = ",".join("?" for _ in ids)
             cur = conn.execute(f"DELETE FROM queue WHERE id IN ({placeholders})", ids)
-            conn.commit()
             return cur.rowcount
 
     def record_failure(self, rec_id: int, error_msg: str) -> None:
-        with self._get_connection() as conn:
+        with self._conn as conn:
             conn.execute(
                 """
                 UPDATE queue
@@ -130,23 +124,20 @@ class OfflineQueue:
                 """,
                 (error_msg[:255], rec_id),
             )
-            conn.commit()
 
     def count(self) -> int:
-        with self._get_connection() as conn:
+        with self._conn as conn:
             cur = conn.execute("SELECT COUNT(*) FROM queue")
             return cur.fetchone()[0]
 
     def clear(self) -> int:
-        with self._get_connection() as conn:
+        with self._conn as conn:
             cur = conn.execute("DELETE FROM queue")
-            conn.commit()
             return cur.rowcount
 
     def prune_expired(self, max_days: int = 14) -> int:
         """Last.fm rejects scrobbles older than 14 days."""
         cutoff = int(time.time()) - (max_days * 86400)
-        with self._get_connection() as conn:
+        with self._conn as conn:
             cur = conn.execute("DELETE FROM queue WHERE timestamp < ?", (cutoff,))
-            conn.commit()
             return cur.rowcount

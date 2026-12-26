@@ -160,7 +160,12 @@ def cmd_status(args) -> None:
             info = monitor.get_track_info_for_player(p)
             if info:
                 allowed = monitor.is_player_allowed(p, info.player_name)
-                allow_str = "Allowed" if allowed else "Blacklisted/Ignored"
+                if not allowed:
+                    allow_str = "Blacklisted/Ignored"
+                elif cfg.music_only and not info.is_music:
+                    allow_str = "Ignored: not music"
+                else:
+                    allow_str = "Allowed"
                 print(f"  • {info.player_name} ({p}) [{allow_str}]")
                 print(f"    Status:   {info.playback_status}")
                 if info.title:

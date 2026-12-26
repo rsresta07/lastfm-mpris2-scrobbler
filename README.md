@@ -1,6 +1,6 @@
 # Last.fm Scrobbler (MPRIS2)
 
-A lightweight, robust command-line and systemd user daemon built with Python (`pylast` and `mpris2`) to scrobble tracks via MPRIS2 on Linux.
+A lightweight, robust command-line and systemd user daemon built with Python (`pylast` and `dbus-python`) to scrobble tracks via MPRIS2 on Linux.
 
 Compatible with any MPRIS2-compliant player: **Spotify, VLC, MPV, Rhythmbox, Strawberry, Clementine, Audacious, Amberol, Lollypop, Cider, Firefox, Chromium**, etc.
 
@@ -19,8 +19,8 @@ Compatible with any MPRIS2-compliant player: **Spotify, VLC, MPV, Rhythmbox, Str
 - **Offline Resilient Queue**:
   - Uses an SQLite local queue (`~/.local/share/lastfm-mpris2-scrobbler/offline_queue.db`).
   - If network connection drops or Last.fm API errors out, scrobbles are safely cached and automatically submitted in batches when online.
-- **Desktop Notifications**:
-  - Displays lightweight native notifications via `notify-send` when tracks are playing or successfully scrobbled.
+- **Music Only**:
+  - Skips videos and podcasts by default (see `music_only`).
 - **Systemd User Daemon**:
   - Can run continuously as a background service managed by `systemd --user`.
   - Auto-restarts on failure, starts on user login.
@@ -28,6 +28,8 @@ Compatible with any MPRIS2-compliant player: **Spotify, VLC, MPV, Rhythmbox, Str
   - Supports Web Browser Authorization (token exchange for permanent session key) so your Last.fm password is **never stored**.
 
 ---
+
+For full installation steps, every setting, architecture and troubleshooting, see [DOCUMENTATION.md](DOCUMENTATION.md).
 
 ## Installation & Setup
 
@@ -145,11 +147,17 @@ The configuration file is located at `~/.config/lastfm-mpris2-scrobbler/config.j
   "min_duration_seconds": 30,
   "scrobble_percent": 0.5,
   "scrobble_max_seconds": 240,
-  "notifications": true,
-  "clean_metadata": true,
-  "poll_interval": 1.0
+  "music_only": true,
+  "clean_metadata": true
 }
 ```
+
+### Music Only
+With **`music_only`** on (the default), videos and podcasts are not scrobbled:
+- Video files (`.mp4`, `.mkv`, ...) and Spotify podcast episodes are skipped.
+- In browsers, a track must have an album or come from a known music site such as YouTube Music. Ordinary YouTube videos are skipped, including music videos.
+
+`lastfm-scrobbler status` shows skipped players as "Ignored: not music". Set it to `false` to scrobble everything.
 
 ### Player Filtering
 - **`player_whitelist`**: If specified, only player bus names or identities containing these strings will be scrobbled (e.g. `["spotify", "vlc", "strawberry"]`). Leave empty (`[]`) to allow all players.

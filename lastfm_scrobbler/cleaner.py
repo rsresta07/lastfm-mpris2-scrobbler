@@ -3,10 +3,13 @@ from typing import Any, List, Optional, Tuple
 
 # Patterns to strip from titles (e.g. YouTube video fluff)
 FLUFF_PATTERNS = [
-    r"\s*[\(\[\{]\s*(?:official\s+(?:music\s+)?video|official\s+audio|official\s+lyric\s+video|official\s+visualizer|official|music\s+video|audio|lyric\s+video|lyrics|visualizer|clip\s+officiel)\s*[\)\]\}]",
-    r"\s*[\(\[\{]\s*(?:hd|hq|4k|1080p|720p|remastered\s+video)\s*[\)\]\}]",
-    r"\s*[\(\[\{]\s*(?:audio\s+only|album\s+version|full\s+song)\s*[\)\]\}]",
-    r"\s*\|.*$",  # Pipes like "Song Title | Official Music Video"
+    re.compile(pattern, re.IGNORECASE)
+    for pattern in (
+        r"\s*[\(\[\{]\s*(?:official\s+(?:music\s+)?video|official\s+audio|official\s+lyric\s+video|official\s+visualizer|official|music\s+video|audio|lyric\s+video|lyrics|visualizer|clip\s+officiel)\s*[\)\]\}]",
+        r"\s*[\(\[\{]\s*(?:hd|hq|4k|1080p|720p|remastered\s+video)\s*[\)\]\}]",
+        r"\s*[\(\[\{]\s*(?:audio\s+only|album\s+version|full\s+song)\s*[\)\]\}]",
+        r"\s*\|.*$",  # Pipes like "Song Title | Official Music Video"
+    )
 ]
 
 GENERIC_ARTISTS = {
@@ -48,7 +51,7 @@ def clean_title(title_input: Any) -> str:
 
     # Remove video / audio fluff patterns
     for pat in FLUFF_PATTERNS:
-        title = re.sub(pat, "", title, flags=re.IGNORECASE)
+        title = pat.sub("", title)
 
     # Clean double spaces
     title = re.sub(r"\s+", " ", title).strip()

@@ -112,9 +112,8 @@ class Config:
     min_duration_seconds: int = 30
     scrobble_percent: float = 0.5
     scrobble_max_seconds: int = 240
-    notifications: bool = True
+    music_only: bool = True
     clean_metadata: bool = True
-    poll_interval: float = 1.0
 
     @classmethod
     def load(cls, path: Optional[Path] = None) -> "Config":
