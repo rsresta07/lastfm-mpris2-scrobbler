@@ -6,7 +6,7 @@ import time
 import webbrowser
 from pathlib import Path
 
-from .config import Config, get_config_dir, get_config_path
+from .config import Config, get_config_dir, get_config_path, get_env_path
 from .daemon import ScrobblerDaemon
 from .lastfm import LastFMClient
 from .mpris import MPRISMonitor
@@ -104,7 +104,8 @@ def cmd_setup(args) -> None:
         cfg.username = username
 
     config_path = cfg.save()
-    print(f"\n[OK] Configuration successfully saved to: {config_path}")
+    print(f"\n[OK] Credentials saved to: {get_env_path()}")
+    print(f"[OK] Settings saved to: {config_path}")
 
     # Verify credentials
     try:
@@ -129,6 +130,7 @@ def cmd_status(args) -> None:
     print("            Last.fm MPRIS2 Scrobbler - Status              ")
     print("=" * 60)
     print(f"Config path:     {get_config_path()}")
+    print(f"Credentials:     {get_env_path()}")
     print(f"Configured:      {'Yes' if cfg.is_configured() else 'No (Run: lastfm-scrobbler setup)'}")
 
     if cfg.is_configured():

@@ -48,7 +48,7 @@ lastfm-scrobbler setup
 The wizard will:
 1. Prompt for your API Key and Secret.
 2. Open Last.fm in your browser to grant authorization (or authenticate via username/password).
-3. Save your session key to `~/.config/lastfm-mpris2-scrobbler/config.json`.
+3. Save your credentials to `.env` in the project folder.
 4. Optionally install and start the systemd user service immediately.
 
 ---
@@ -112,16 +112,32 @@ lastfm-scrobbler test --now-playing --artist "Pink Floyd" --title "Comfortably N
 
 ---
 
+## Credentials (`.env`)
+
+API keys are kept in a git-ignored `.env` file in the project folder. The setup wizard writes it for you, or you can create it yourself:
+
+```bash
+cp .env.example .env
+chmod 600 .env
+```
+
+```ini
+LASTFM_API_KEY=your_api_key
+LASTFM_API_SECRET=your_api_secret
+LASTFM_SESSION_KEY=your_session_key
+LASTFM_USERNAME=your_username
+```
+
+If the package is not running from a source checkout, the file is `~/.config/lastfm-mpris2-scrobbler/.env`. Real environment variables with the same names override `.env`. Credentials in an older `config.json` still work and move to `.env` the next time you run setup.
+
+---
+
 ## Configuration (`config.json`)
 
 The configuration file is located at `~/.config/lastfm-mpris2-scrobbler/config.json`:
 
 ```json
 {
-  "api_key": "YOUR_API_KEY",
-  "api_secret": "YOUR_API_SECRET",
-  "session_key": "YOUR_SESSION_KEY",
-  "username": "YOUR_LASTFM_USERNAME",
   "player_whitelist": [],
   "player_blacklist": [
     "plasma-browser-integration"
@@ -138,13 +154,6 @@ The configuration file is located at `~/.config/lastfm-mpris2-scrobbler/config.j
 ### Player Filtering
 - **`player_whitelist`**: If specified, only player bus names or identities containing these strings will be scrobbled (e.g. `["spotify", "vlc", "strawberry"]`). Leave empty (`[]`) to allow all players.
 - **`player_blacklist`**: Blacklist noisy applications (e.g. `["firefox", "chromium"]` if you don't want browser videos scrobbled).
-
-### Environment Variables
-You can also configure or override settings via environment variables:
-- `LASTFM_API_KEY`
-- `LASTFM_API_SECRET`
-- `LASTFM_SESSION_KEY`
-- `LASTFM_USERNAME`
 
 ---
 

@@ -1,10 +1,17 @@
+import os
 import sys
 import pylast
-from lastfm_scrobbler.config import Config
+from lastfm_scrobbler.config import Config, get_env_path, read_env_file
 from lastfm_scrobbler.service import ServiceManager
 
 cfg = Config.load()
-token = sys.argv[1] if len(sys.argv) > 1 else "CaVM7S-CpCgE3-t1M8j8y68ciSv4tnRt"
+token = (
+    sys.argv[1]
+    if len(sys.argv) > 1
+    else os.environ.get("LASTFM_AUTH_TOKEN") or read_env_file(get_env_path()).get("LASTFM_AUTH_TOKEN")
+)
+if not token:
+    sys.exit(f"ERROR: Pass a token as an argument or set LASTFM_AUTH_TOKEN in {get_env_path()}")
 network = pylast.LastFMNetwork(api_key=cfg.api_key, api_secret=cfg.api_secret)
 sg = pylast.SessionKeyGenerator(network)
 
